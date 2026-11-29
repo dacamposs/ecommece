@@ -1,6 +1,10 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import './App.css'
+import Partners from './Partners'
+import Contributions from './Contributions'
+import Expenditures from './Expenditures'
+import Movements from './Movements'
 
 type Company = { id: string; name: string; role: string; currency: string; timeZone: string }
 class ApiError extends Error { readonly status: number; constructor(message: string, status: number) { super(message); this.status = status } }
@@ -46,9 +50,9 @@ function CompanyForm({ edit = false }: { edit?: boolean }) {
 function Home() {
   const { id } = useParams(); const [company, setCompany] = useState<Company>(); const [error, setError] = useState('')
   useEffect(() => { api<Company>(`/api/companies/${id}`).then(setCompany).catch(e => setError(e.message)) }, [id])
-  return <main><Link to="/empresas">← Trocar empresa</Link>{error && <p role="alert">{error}</p>}{company && <><h1>{company.name}</h1><p>Empresa ativa</p><Link to={`/empresas/${id}/configuracoes`}>Configurações</Link></>}</main>
+  return <main><Link to="/empresas">← Trocar empresa</Link>{error && <p role="alert">{error}</p>}{company && <><h1>{company.name}</h1><p>Empresa ativa</p><Link to={`/empresas/${id}/configuracoes`}>Configurações</Link> <Link to={`/empresas/${id}/socios`}>Sócios</Link> <Link to={`/empresas/${id}/financeiro`}>Financeiro → Movimentações</Link></>}</main>
 }
-export default function App() { return <BrowserRouter><Routes><Route path="/" element={<Navigate to="/empresas" replace />} /><Route path="/login" element={<Auth />} /><Route path="/cadastro" element={<Auth register />} /><Route path="/empresas" element={<Companies />} /><Route path="/empresas/nova" element={<CompanyForm />} /><Route path="/empresas/:id" element={<Home />} /><Route path="/empresas/:id/configuracoes" element={<CompanyForm edit />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter> }
+export default function App() { return <BrowserRouter><Routes><Route path="/" element={<Navigate to="/empresas" replace />} /><Route path="/login" element={<Auth />} /><Route path="/cadastro" element={<Auth register />} /><Route path="/empresas" element={<Companies />} /><Route path="/empresas/nova" element={<CompanyForm />} /><Route path="/empresas/:id" element={<Home />} /><Route path="/empresas/:id/financeiro" element={<Movements api={api} />} /><Route path="/empresas/:id/aplicacoes" element={<Expenditures api={api} />} /><Route path="/empresas/:id/aportes" element={<Contributions api={api} />} /><Route path="/empresas/:id/socios" element={<Partners api={api} />} /><Route path="/empresas/:id/configuracoes" element={<CompanyForm edit />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter> }
 
 
 

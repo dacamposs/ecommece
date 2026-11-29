@@ -14,3 +14,15 @@ A suíte ainda deve evoluir com testes concorrentes, falhas transacionais, segur
 - O Compose da aplicação foi inspecionado e possui volume persistente. Os dados sobreviveram ao reinício de um container isolado de teste. A recriação do container da aplicação com o volume ainda não foi exercitada; o container e os dados do usuário foram preservados.
 - O GitHub Actions está configurado, mas não foi executado no GitHub; a branch local ainda não possui commits. A abertura do Chrome pelo F5 e a avaliação visual no VS Code dependem de confirmação na estação do usuário.
 
+
+## Testes locais com Docker
+
+Depois de aceitar a licença do SQL Server Developer (defina `ACCEPT_EULA=Y` ou registre `ACCEPT_EULA=Y` em `infra/.env`), execute na raiz:
+
+```sh
+node scripts/test-local.mjs
+```
+
+O comando inicia um container SQL Server exclusivo e descartável, com porta e senha aleatórias, aguarda o serviço e executa `dotnet test CommerceManager.slnx`. A suíte aplica as migrations ao banco `CommerceManagerTests` dentro desse container. Ao terminar, inclusive em caso de falha dos testes, o container é parado e removido sem volume persistente; a próxima execução começa limpa, inclusive ao trocar de branch. Ele não usa nem modifica o container ou o banco de desenvolvimento. É necessário que o Docker Desktop esteja em execução e que a imagem SQL Server esteja disponível ou possa ser baixada. Argumentos adicionais são encaminhados ao `dotnet test` (por exemplo, `--filter`). Uma interrupção forçada do processo pode deixar o container temporário em execução; seu nome começa com `commerce-tests-`.
+
+O comando direto `dotnet test` continua disponível para CI ou diagnóstico com `COMMERCE_TEST_CONNECTION` definido explicitamente para um banco SQL Server exclusivo e descartável. Nunca use bancos de desenvolvimento, homologação ou produção.

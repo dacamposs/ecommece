@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using CommerceManager.Api.Data;
+using CommerceManager.Api;
+using CommerceManager.Api.Finance;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +17,7 @@ if (builder.Environment.IsDevelopment() && (string.IsNullOrWhiteSpace(connection
     connection = new ConfigurationBuilder().AddJsonFile(debugSettings, optional: true).Build().GetConnectionString("CommerceManager");
 }
 if (string.IsNullOrWhiteSpace(connection))
-    throw new InvalidOperationException("Configure ConnectionStrings:CommerceManager ou execute a preparação do debug descrita no README.");
+    throw new InvalidOperationException("Configure ConnectionStrings:CommerceManager ou execute a preparaÃ§Ã£o do debug descrita no README.");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connection));
 builder.Services.AddIdentityCore<AppUser>(o =>
 {
@@ -57,7 +59,7 @@ app.Use(async (context, next) =>
     if (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method))
     {
         try { await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context); }
-        catch (AntiforgeryValidationException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { title = "Token de segurança inválido." }); return; }
+        catch (AntiforgeryValidationException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { title = "Token de seguranÃ§a invÃ¡lido." }); return; }
     }
     await next();
 });
@@ -68,14 +70,14 @@ app.MapGet("/api/csrf", (HttpContext http, IAntiforgery csrf) => Results.Ok(new 
 var auth = app.MapGroup("/api/auth").RequireRateLimiting("auth");
 auth.MapPost("/register", async (Credentials input, UserManager<AppUser> users) =>
 {
-    if (!Valid(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Informe um e-mail válido e uma senha entre 12 e 128 caracteres."] });
+    if (!Valid(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Informe um e-mail vÃ¡lido e uma senha entre 12 e 128 caracteres."] });
     var user = new AppUser { UserName = input.Email.Trim(), Email = input.Email.Trim() };
     var result = await users.CreateAsync(user, input.Password);
-    return result.Succeeded ? Results.StatusCode(201) : Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Não foi possível cadastrar. Verifique se o e-mail já está em uso e se a senha atende à política informada."] });
+    return result.Succeeded ? Results.StatusCode(201) : Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["NÃ£o foi possÃ­vel cadastrar. Verifique se o e-mail jÃ¡ estÃ¡ em uso e se a senha atende Ã  polÃ­tica informada."] });
 });
 auth.MapPost("/login", async (Credentials input, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
 {
-    if (!Valid(input)) return Results.BadRequest(new { title = "Credenciais inválidas." });
+    if (!Valid(input)) return Results.BadRequest(new { title = "Credenciais invÃ¡lidas." });
     var user = await users.FindByEmailAsync(input.Email.Trim());
     if (user is null) return Results.Unauthorized();
     var result = await signIn.PasswordSignInAsync(user, input.Password, false, lockoutOnFailure: true);
@@ -91,7 +93,7 @@ companies.MapGet("/", async (ClaimsPrincipal principal, AppDbContext db) =>
 });
 companies.MapPost("/", async (CompanyInput input, ClaimsPrincipal principal, AppDbContext db) =>
 {
-    if (!ValidCompany(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["company"] = ["Informe nome, moeda de três letras e fuso horário válido."] });
+    if (!ValidCompany(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["company"] = ["Informe nome, moeda de trÃªs letras e fuso horÃ¡rio vÃ¡lido."] });
     var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
     var company = new Company { Name = input.Name.Trim(), Settings = new CompanySettings { Currency = input.Currency.Trim().ToUpperInvariant(), TimeZone = input.TimeZone.Trim() } };
     db.Companies.Add(company);
@@ -109,7 +111,7 @@ companies.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, AppDbC
 });
 companies.MapPut("/{id:guid}", async (Guid id, CompanyInput input, ClaimsPrincipal principal, AppDbContext db) =>
 {
-    if (!ValidCompany(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["company"] = ["Informe nome, moeda de três letras e fuso horário válido."] });
+    if (!ValidCompany(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["company"] = ["Informe nome, moeda de trÃªs letras e fuso horÃ¡rio vÃ¡lido."] });
     var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
     var membership = await db.UserCompanies.Include(x => x.Company).ThenInclude(x => x.Settings)
         .SingleOrDefaultAsync(x => x.UserId == userId && x.CompanyId == id && (x.Role == "Owner" || x.Role == "Admin"));
@@ -121,6 +123,11 @@ companies.MapPut("/{id:guid}", async (Guid id, CompanyInput input, ClaimsPrincip
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
+app.MapPartnerEndpoints();
+app.MapContributionEndpoints();
+app.MapExpenditureEndpoints();
+app.MapReversalEndpoints();
+app.MapOpeningEndpoints();
 app.Run();
 
 static bool Valid(Credentials x) => x.Email is not null && x.Email.Length <= 256 && new EmailAddressAttribute().IsValid(x.Email) && x.Password is { Length: >= 12 and <= 128 };

@@ -1,0 +1,10 @@
+﻿import { useState, type FormEvent } from 'react'
+type Input = { operationId: string; effectiveDate: string; reason: string }
+export default function Reverse({ api, companyId, type, sourceId, done }: { api: <T>(path: string, method?: string, data?: unknown) => Promise<T>; companyId: string; type: string; sourceId: string; done: () => void }) {
+ const key = `reversal-${companyId}-${type}-${sourceId}`
+ const [open,setOpen]=useState(false); const [date,setDate]=useState(''); const [reason,setReason]=useState(''); const [error,setError]=useState(''); const [busy,setBusy]=useState(false)
+ const [pending,setPending]=useState<Input | null>(() => { try { return JSON.parse(sessionStorage.getItem(key) || 'null') as Input | null } catch { return null } })
+ async function send(data:Input) { setBusy(true); setError(''); sessionStorage.setItem(key,JSON.stringify(data)); setPending(data); try { await api(`/api/companies/${companyId}/financial-reversals/${type}/${sourceId}`,'POST',data); sessionStorage.removeItem(key); setPending(null); setOpen(false); done() } catch(e) { const status=(e as {status?:number}).status; if(status===400||status===404||status===409){sessionStorage.removeItem(key);setPending(null)} setError((e as Error).message) } finally { setBusy(false) } }
+ function submit(e:FormEvent){ e.preventDefault(); void send({operationId:crypto.randomUUID(),effectiveDate:date,reason}) }
+ return <div>{!open&&!pending&&<button type="button" onClick={()=>setOpen(true)}>Estornar</button>}{error&&<p role="alert">{error}</p>}{pending?<p>Operação aguardando confirmação. <button disabled={busy} onClick={()=>void send(pending)}>Reenviar</button></p>:open&&<form onSubmit={submit}><label>Data do estorno<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><label>Motivo<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label><button disabled={busy}>Confirmar estorno</button> <button type="button" onClick={()=>setOpen(false)}>Cancelar</button></form>}</div>
+}
