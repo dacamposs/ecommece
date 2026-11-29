@@ -1,0 +1,72 @@
+﻿{
+    "version":  "2.0.0",
+    "tasks":  [
+                  {
+                      "label":  "CommerceManager: preparar configuração local",
+                      "type":  "process",
+                      "command":  "node",
+                      "args":  [
+                                   "${workspaceFolder}/scripts/setup-debug.mjs"
+                               ],
+                      "options":  {
+                                      "cwd":  "${workspaceFolder}"
+                                  },
+                      "problemMatcher":  [
+
+                                         ]
+                  },
+                  {
+                      "label":  "CommerceManager: compilar API",
+                      "type":  "process",
+                      "command":  "dotnet",
+                      "args":  [
+                                   "build",
+                                   "${workspaceFolder}/src/backend/CommerceManager.Api/CommerceManager.Api.csproj",
+                                   "--configuration",
+                                   "Debug"
+                               ],
+                      "problemMatcher":  "$msCompile",
+                      "group":  "build"
+                  },
+                  {
+                      "label":  "CommerceManager: iniciar banco e aplicar migrations",
+                      "type":  "process",
+                      "command":  "node",
+                      "args":  [
+                                   "${workspaceFolder}/scripts/prepare-debug-database.mjs"
+                               ],
+                      "options":  {
+                                      "cwd":  "${workspaceFolder}"
+                                  },
+                      "problemMatcher":  [
+
+                                         ]
+                  },
+                  {
+                      "label":  "CommerceManager: preparar debug completo",
+                      "dependsOrder":  "sequence",
+                      "dependsOn":  [
+                                        "CommerceManager: preparar configuração local",
+                                        "CommerceManager: compilar API",
+                                        "CommerceManager: iniciar banco e aplicar migrations"
+                                    ],
+                      "problemMatcher":  [
+
+                                         ]
+                  },
+                  {
+                      "label":  "CommerceManager: aguardar frontend",
+                      "type":  "process",
+                      "command":  "node",
+                      "args":  [
+                                   "${workspaceFolder}/scripts/wait-frontend.mjs"
+                               ],
+                      "options":  {
+                                      "cwd":  "${workspaceFolder}"
+                                  },
+                      "problemMatcher":  [
+
+                                         ]
+                  }
+              ]
+}

@@ -1,0 +1,80 @@
+﻿{
+    "version":  "0.2.0",
+    "compounds":  [
+                      {
+                          "name":  "CommerceManager: projeto completo",
+                          "configurations":  [
+                                                 "CommerceManager: API (composto)",
+                                                 "CommerceManager: frontend",
+                                                 "CommerceManager: navegador"
+                                             ],
+                          "preLaunchTask":  "CommerceManager: preparar debug completo",
+                          "stopAll":  true
+                      }
+                  ],
+    "configurations":  [
+                           {
+                               "name":  "CommerceManager: API",
+                               "type":  "coreclr",
+                               "request":  "launch",
+                               "preLaunchTask":  "CommerceManager: preparar debug completo",
+                               "program":  "${workspaceFolder}/src/backend/CommerceManager.Api/bin/Debug/net10.0/CommerceManager.Api.dll",
+                               "cwd":  "${workspaceFolder}/src/backend/CommerceManager.Api",
+                               "launchSettingsProfile":  "https",
+                               "env":  {
+                                           "ASPNETCORE_ENVIRONMENT":  "Development",
+                                           "ASPNETCORE_URLS":  "https://localhost:7246;http://localhost:5248",
+                                           "COMMERCE_DEBUG_LOCAL":  "1"
+                                       },
+                               "console":  "internalConsole",
+                               "stopAtEntry":  false
+                           },
+                           {
+                               "name":  "CommerceManager: API (composto)",
+                               "type":  "coreclr",
+                               "request":  "launch",
+                               "presentation":  {
+                                                    "hidden":  true
+                                                },
+                               "program":  "${workspaceFolder}/src/backend/CommerceManager.Api/bin/Debug/net10.0/CommerceManager.Api.dll",
+                               "cwd":  "${workspaceFolder}/src/backend/CommerceManager.Api",
+                               "launchSettingsProfile":  "https",
+                               "env":  {
+                                           "ASPNETCORE_ENVIRONMENT":  "Development",
+                                           "ASPNETCORE_URLS":  "https://localhost:7246;http://localhost:5248",
+                                           "COMMERCE_DEBUG_LOCAL":  "1"
+                                       },
+                               "console":  "internalConsole",
+                               "stopAtEntry":  false
+                           },
+                           {
+                               "name":  "CommerceManager: frontend",
+                               "type":  "node",
+                               "request":  "launch",
+                               "program":  "${workspaceFolder}/src/frontend/node_modules/vite/bin/vite.js",
+                               "args":  [
+                                            "--host",
+                                            "localhost",
+                                            "--port",
+                                            "5173",
+                                            "--strictPort"
+                                        ],
+                               "cwd":  "${workspaceFolder}/src/frontend",
+                               "console":  "internalConsole",
+                               "skipFiles":  [
+                                                 "\u003cnode_internals\u003e/**"
+                                             ]
+                           },
+                           {
+                               "name":  "CommerceManager: navegador",
+                               "type":  "chrome",
+                               "request":  "launch",
+                               "preLaunchTask":  "CommerceManager: aguardar frontend",
+                               "url":  "http://localhost:5173/",
+                               "webRoot":  "${workspaceFolder}/src/frontend",
+                               "presentation":  {
+                                                    "hidden":  true
+                                                }
+                           }
+                       ]
+}

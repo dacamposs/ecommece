@@ -1,0 +1,47 @@
+﻿name: Validação
+on:
+  push:
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: dotnet tool restore
+      - run: dotnet restore CommerceManager.slnx
+      - run: dotnet format CommerceManager.slnx --no-restore --verify-no-changes
+      - run: dotnet build CommerceManager.slnx --no-restore --configuration Release
+      - run: npm ci
+        working-directory: src/frontend
+      - run: npm run lint && npm run build
+        working-directory: src/frontend
+      - name: Preparar SQL Server de testes
+        shell: bash
+        run: |
+          password="Test-$(openssl rand -hex 20)aA1!"
+          echo "::add-mask::$password"
+          echo "COMMERCE_TEST_CONNECTION=Server=127.0.0.1,14333;Database=CommerceManagerTests;User Id=sa;Password=$password;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+          docker run -d --name commerce-test -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$password" -p 127.0.0.1:14333:1433 mcr.microsoft.com/mssql/server:2022-CU11-ubuntu-22.04
+          for i in {1..60}; do
+            if docker exec commerce-test /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$password" -Q 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
+            # CU11 uses the older tools path.
+            if docker exec commerce-test /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "$password" -Q 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker logs commerce-test
+          exit 1
+      - run: dotnet test CommerceManager.slnx --no-build --configuration Release
+      - name: Verificar migration pendente e gerar SQL
+        run: |
+          export ConnectionStrings__CommerceManager="$COMMERCE_TEST_CONNECTION"
+          dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/backend/CommerceManager.Api
+          dotnet tool run dotnet-ef migrations script --idempotent --project src/backend/CommerceManager.Api --output migration.sql
+

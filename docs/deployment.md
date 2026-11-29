@@ -1,0 +1,5 @@
+﻿# Publicação planejada
+
+Nenhum deploy foi executado. Antes de preparar deploy remoto, obter autorização de acesso e resultados de inspeção não destrutiva no Server Fields: versão e arquitetura (`uname -a` ou equivalente), capacidade (`df -h`, `free -h`), Docker (`docker version`, `docker info`, `docker ps`, `docker network ls`, `docker volume ls`), portas em uso (`ss -ltn` ou equivalente) e mecanismo de proxy, TLS, backup, runner, permissões e licenças. Não expor segredos nos resultados.
+
+Definir domínios, portas, caminhos, redes, recursos, certificados, credenciais, política de backup e retenção, armazenamento persistente de chaves Data Protection, e restaurar um backup em ambiente isolado. Homologação e produção devem usar bancos e credenciais separados. Aplicar scripts SQL de migrations revisados por operador autorizado, com backup e plano de rollback; não aplicar automaticamente na inicialização. Preparar artefatos versionados e rollback da aplicação compatível com a migration. Nenhum workflow remoto é ativado por este repositório.

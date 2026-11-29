@@ -1,0 +1,13 @@
+﻿services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-CU11-ubuntu-22.04
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA:?Defina ACCEPT_EULA=Y depois de aceitar a licença}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Defina uma senha local forte}
+      MSSQL_PID: Developer
+    ports:
+      - "127.0.0.1:${SQL_PORT:?Defina uma porta local livre}:1433"
+    volumes:
+      - sql_data:/var/opt/mssql
+volumes:
+  sql_data:

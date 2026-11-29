@@ -1,0 +1,13 @@
+﻿.local-dotnet/
+.local-nuget/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.env
+.env.*
+!.env.example
+
+.npm-cache/
+
+.vscode/connection.local.json
