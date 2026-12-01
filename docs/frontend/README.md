@@ -13,3 +13,6 @@ Para depurar no VS Code, use **CommerceManager: projeto completo**. A preparaç�
 O painel usa dados reais de caixa e alertas. Produtos, insumos, histórico de movimentações e alertas usam padrões compartilhados de tabela; a busca de produtos é local sobre a resposta integral da API, cujo contrato não oferece paginação. O shell aguarda a lista de empresas autorizadas antes de renderizar a página e remonta a árvore ao trocar de empresa. O backend continua responsável por autorização e isolamento.
 
 A migração está em andamento. Faltam componentes e templates previstos, migração das demais páginas, cobertura dos fluxos de negócio e validações abrangentes de acessibilidade e responsividade. Não há cache compartilhado nem cancelamento centralizado de requisições. Consulte [arquitetura](ARCHITECTURE.md), [catálogo](COMPONENT_CATALOG.md) e [checklist](FRONTEND_CHECKLIST.md).
+
+As telas de estoque e compras passaram a usar tabelas compartilhadas para lotes, contagens, movimentações e compras, mantendo os formulários e operações existentes. As consultas iniciais ignoram respostas após desmontagem da página e não apresentam falhas como listas vazias.
+A lista de sócios usa o mesmo padrão de tabela e aplica o filtro pela API. Respostas de filtros anteriores são ignoradas quando o usuário altera a seleção.
