@@ -44,6 +44,7 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; o.Cookie.SameSite = SameSiteMode.Strict; });
 builder.Services.AddRateLimiter(o =>
@@ -129,6 +130,7 @@ companies.MapPut("/{id:guid}", async (Guid id, CompanyInput input, ClaimsPrincip
     await db.SaveChangesAsync();
     return Results.NoContent();
 });
+app.MapAccountDeletion();
 app.MapPartnerEndpoints();
 app.MapContributionEndpoints();
 app.MapExpenditureEndpoints();
