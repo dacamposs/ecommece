@@ -18,3 +18,5 @@ As telas de estoque e compras passaram a usar tabelas compartilhadas para lotes,
 A lista de sócios usa o mesmo padrão de tabela e aplica o filtro pela API. Respostas de filtros anteriores são ignoradas quando o usuário altera a seleção.
 
 A autenticação usa layout próprio, `autocomplete` e prevenção de envios simultâneos. Após login/cadastro, uma empresa autorizada é aberta automaticamente; com várias, a seleção é explícita. Em caso de falha na consulta, a seleção oferece nova tentativa. O shell ainda usa o seletor anterior para trocar de empresa e os formulários legados ainda não possuem proteção compartilhada para alterações não salvas. As máscaras especializadas e sua normalização ainda precisam ser implementadas e validadas antes de serem adotadas; não substitua os campos atuais por componentes que alterem contratos ou precisão.
+
+O catálogo de produtos usa uma apresentação centrada na lista, indicadores calculados dos registros carregados e formulário de cadastro ou edição sob demanda. Os mesmos padrões de painel e formulário também atendem ao cadastro de insumos. A pesquisa continua local sobre a resposta integral da API.
