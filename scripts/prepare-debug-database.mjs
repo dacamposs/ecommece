@@ -37,7 +37,10 @@ try {
   const sqlEnv = { ...composeEnv, SQLCMDPASSWORD: env.MSSQL_SA_PASSWORD }
   let ready = false
   for (let i = 0; i < 60; i++) {
-    if (await run('docker', [...composeArgs, 'exec', '-T', '-e', 'SQLCMDPASSWORD', 'sqlserver', '/opt/mssql-tools/bin/sqlcmd', '-S', 'localhost', '-U', 'sa', '-Q', 'SELECT 1', '-b'], { env: sqlEnv, quiet: true }) === 0) { ready = true; break }
+    for (const [tool, extra] of [['/opt/mssql-tools18/bin/sqlcmd', ['-C']], ['/opt/mssql-tools/bin/sqlcmd', []]]) {
+      if (await run('docker', [...composeArgs, 'exec', '-T', '-e', 'SQLCMDPASSWORD', 'sqlserver', tool, ...extra, '-S', 'localhost', '-U', 'sa', '-Q', 'SELECT 1', '-b'], { env: sqlEnv, quiet: true }) === 0) { ready = true; break }
+    }
+    if (ready) break
     await delay(2000)
   }
   if (!ready) throw new Error('O SQL Server não ficou pronto em 120 segundos. Verifique os logs do serviço e a senha em infra/.env.')

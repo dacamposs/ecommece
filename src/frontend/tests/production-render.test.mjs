@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 
 test('abre a ficha técnica de um produto sem estimativa carregada', async () => {
-  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
     const { default: Production } = await server.ssrLoadModule('/src/Production.tsx')
     const api = async () => { throw new Error('A renderização inicial não deve fazer chamadas à API') }
