@@ -40,7 +40,7 @@ try {
   const connection = `Server=127.0.0.1,${match[1]};Database=CommerceManagerTests;User Id=sa;Password=${password};TrustServerCertificate=True;Encrypt=True`
   console.log('Executando testes no banco temporário CommerceManagerTests...')
   const result = await new Promise((resolve, reject) => {
-    const child = spawn('dotnet', ['test', 'CommerceManager.slnx', ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, COMMERCE_TEST_CONNECTION: connection } })
+    const child = spawn('dotnet', ['test', 'CommerceManager.slnx', ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, COMMERCE_TEST_CONNECTION: connection, COMMERCE_TEST_DISPOSABLE_SERVER: '1' } })
     child.on('error', reject)
     child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)))
   })

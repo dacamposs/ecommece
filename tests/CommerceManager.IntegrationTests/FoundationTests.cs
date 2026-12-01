@@ -78,11 +78,11 @@ public class FoundationTests
         Assert.Equal(HttpStatusCode.Created, (await Send(client, HttpMethod.Post, $"{expenses}/{expenseId}/settlements", payment with { OperationId = Guid.NewGuid(), Amount = 300m })).StatusCode);
         var cashAfter = await client.GetFromJsonAsync<JsonElement>($"{expenses}/cash"); Assert.Equal(2000m, cashAfter.GetProperty("balance").GetDecimal()); Assert.Equal(0m, cashAfter.GetProperty("pending").GetDecimal());
         var maliciousId = Guid.NewGuid(); var maliciousOperation = Guid.NewGuid(); var timestamp = DateTimeOffset.UtcNow;
-        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c2},{maliciousOperation},{"contribution"},{id},{2000m},{new DateOnly(2025,3,1)},{"inválido"},{"teste"},{timestamp})"));
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c2},{maliciousOperation},{"contribution"},{id},{2000m},{new DateOnly(2025, 3, 1)},{"inválido"},{"teste"},{timestamp})"));
         maliciousId = Guid.NewGuid(); maliciousOperation = Guid.NewGuid();
-        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c1},{maliciousOperation},{"invalid"},{id},{2000m},{new DateOnly(2025,3,1)},{"inválido"},{"teste"},{timestamp})"));
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c1},{maliciousOperation},{"invalid"},{id},{2000m},{new DateOnly(2025, 3, 1)},{"inválido"},{"teste"},{timestamp})"));
         maliciousId = Guid.NewGuid(); maliciousOperation = Guid.NewGuid(); var nonexistent = Guid.NewGuid();
-        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c1},{maliciousOperation},{"contribution"},{nonexistent},{2000m},{new DateOnly(2025,3,1)},{"inválido"},{"teste"},{timestamp})"));
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(async () => await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO [FinancialReversal] ([Id],[CompanyId],[OperationId],[SourceType],[SourceId],[Amount],[EffectiveDate],[Reason],[CreatedBy],[CreatedAt]) VALUES ({maliciousId},{c1},{maliciousOperation},{"contribution"},{nonexistent},{2000m},{new DateOnly(2025, 3, 1)},{"inválido"},{"teste"},{timestamp})"));
         var reversals = $"/api/companies/{c1}/financial-reversals";
         var reversal = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-03-01", Reason = "Correção de lançamento" };
         Assert.Equal(HttpStatusCode.NotFound, (await Send(outsider, HttpMethod.Post, $"{reversals}/contribution/{id}", reversal)).StatusCode);
@@ -133,11 +133,214 @@ public class FoundationTests
         var company = new { Name = "Empresa", Currency = "BRL", TimeZone = "America/Sao_Paulo" };
         var c1 = (await (await Send(alice, HttpMethod.Post, "/api/companies", company)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var c2 = (await (await Send(alice, HttpMethod.Post, "/api/companies", company)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var catalog = $"/api/companies/{c1}/catalog";
+        var categoryResult = await Send(alice, HttpMethod.Post, $"{catalog}/categories", new { Name = "Categoria" });
+        Assert.Equal(HttpStatusCode.Created, categoryResult.StatusCode);
+        var categoryId = (await categoryResult.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var supplierResult = await Send(alice, HttpMethod.Post, $"{catalog}/suppliers", new { Name = "Fornecedor", TaxIdentifier = "11.222.333/0001-81" }); Assert.Equal(HttpStatusCode.Created, supplierResult.StatusCode);
+        var supplierId = (await supplierResult.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{catalog}/suppliers", new { Name = "Inválido", TaxIdentifier = "11111111111" })).StatusCode);
+        var product = new { Sku = "ABC", Name = "Produto", Description = (string?)null, CategoryId = (Guid?)categoryId, Type = "Resale", Unit = "unit", Barcode = (string?)null, Price = (decimal?)10m, MinimumStock = 0m, DesiredStock = 0m, LeadDays = 0, TrackExpiry = false };
+        var productResult = await Send(alice, HttpMethod.Post, $"{catalog}/products", product); Assert.Equal(HttpStatusCode.Created, productResult.StatusCode);
+        var productId = (await productResult.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/categories/{categoryId}", new { Name = "Categoria atualizada" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(bob, HttpMethod.Put, $"{catalog}/categories/{categoryId}", new { Name = "Outro usuário" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(alice, HttpMethod.Put, $"/api/companies/{c2}/catalog/products/{productId}/suppliers/{supplierId}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/suppliers/{supplierId}", new { Name = "Fornecedor atualizado", LegalName = "Razão", TaxIdentifier = "11.222.333/0001-81", Email = "fornecedor@example.com", Phone = "123", Address = "Endereço", Notes = "Notas" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}/suppliers/{supplierId}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}/suppliers/{supplierId}", null)).StatusCode);
+        var linked = await alice.GetFromJsonAsync<JsonElement>($"{catalog}/products/{productId}/suppliers"); Assert.Equal(1, linked.GetArrayLength());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}", product with { Price = 12m })).StatusCode);
+        var priceHistory = await alice.GetFromJsonAsync<JsonElement>($"{catalog}/products/{productId}/prices"); Assert.Equal(2, priceHistory.GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{catalog}/products", product with { Sku = "abc" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"/api/companies/{c2}/catalog/products", product)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"/api/companies/{c2}/catalog/products", product with { CategoryId = null })).StatusCode);
+        var purchasePath = $"/api/companies/{c1}/purchases";
+        var draft = new { OperationId = Guid.NewGuid(), SupplierId = supplierId, OrderDate = "2025-01-01", Reference = "NF", Notes = "rascunho", AdditionalCosts = 5m, Lines = new[] { new { ProductId = productId, Quantity = 2m, UnitPrice = 10m, Discount = 0m } } };
+        var purchase = await Send(alice, HttpMethod.Post, purchasePath, draft); Assert.Equal(HttpStatusCode.Created, purchase.StatusCode);
+        var purchaseId = (await purchase.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, purchasePath, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, purchasePath, draft with { AdditionalCosts = 6m })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"{purchasePath}/{purchaseId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"/api/companies/{c2}/purchases", draft with { OperationId = Guid.NewGuid() })).StatusCode);
+        var purchaseDetail = await alice.GetFromJsonAsync<JsonElement>($"{purchasePath}/{purchaseId}"); Assert.Equal("Draft", purchaseDetail.GetProperty("status").GetString()); Assert.Equal(25m, purchaseDetail.GetProperty("total").GetDecimal());
+        using (var draftScope = factory.Services.CreateScope()) { var db = draftScope.ServiceProvider.GetRequiredService<AppDbContext>(); Assert.False(await db.Set<CommerceManager.Api.Finance.InitialExpenditure>().AnyAsync(x => x.CompanyId == c1)); Assert.Equal(1, await db.Set<CommerceManager.Api.Purchasing.PurchaseOrder>().CountAsync(x => x.CompanyId == c1)); }
+        var confirm = new { OperationId = Guid.NewGuid(), PaymentSource = "Company", PartnerId = (Guid?)null, ExistingExpenditureId = (Guid?)null, Installments = new[] { new { Amount = 10m, DueDate = "2025-02-01" }, new { Amount = 15m, DueDate = "2025-03-01" } } };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/confirm", confirm)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/confirm", confirm)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(bob, HttpMethod.Post, $"{purchasePath}/{purchaseId}/confirm", confirm)).StatusCode);
+        using (var confirmedScope = factory.Services.CreateScope()) { var db = confirmedScope.ServiceProvider.GetRequiredService<AppDbContext>(); Assert.False(await db.Set<CommerceManager.Api.Finance.InitialExpenditure>().AnyAsync(x => x.CompanyId == c1)); }
+        var installmentList = await alice.GetFromJsonAsync<JsonElement>($"{purchasePath}/{purchaseId}/installments"); Assert.Equal(2, installmentList.GetArrayLength()); Assert.Equal("2025-02-01", installmentList[0].GetProperty("dueDate").GetString());
+        var orderLineId = purchaseDetail.GetProperty("lines")[0].GetProperty("id").GetGuid();
+        var receipt = new { OperationId = Guid.NewGuid(), ReceivedAt = "2025-01-02", Lines = new[] { new { OrderLineId = orderLineId, Quantity = 1m, Batch = "A", ExpiresAt = (string?)null } } };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt with { OperationId = Guid.NewGuid(), Lines = new[] { new { OrderLineId = orderLineId, Quantity = 2m, Batch = "B", ExpiresAt = (string?)null } } })).StatusCode);
+        using (var failedReceiptScope = factory.Services.CreateScope())
+        {
+            var db = failedReceiptScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER [test_receipt_stock_failure] ON [StockMovement] AFTER INSERT AS THROW 51000, 'test failure', 1");
+            try { Assert.Equal(HttpStatusCode.InternalServerError, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt with { OperationId = Guid.NewGuid() })).StatusCode); }
+            finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER [test_receipt_stock_failure]"); }
+            Assert.Equal(1, await db.Set<CommerceManager.Api.Inventory.GoodsReceipt>().CountAsync(x => x.CompanyId == c1 && x.OrderId == purchaseId));
+        }
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt with { OperationId = Guid.NewGuid() })).StatusCode);
+        var receiptHistory = await alice.GetFromJsonAsync<JsonElement>($"{purchasePath}/{purchaseId}/receipts"); Assert.Equal(2, receiptHistory.GetArrayLength()); var reversedReceiptId = receiptHistory[0].GetProperty("id").GetGuid();
+        var reverseReceipt = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-02", Reason = "Conferência" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts/{reversedReceiptId}/reverse", reverseReceipt)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts/{reversedReceiptId}/reverse", reverseReceipt)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts/{reversedReceiptId}/reverse", reverseReceipt with { OperationId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts", receipt with { OperationId = Guid.NewGuid() })).StatusCode);
+        var lots = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/inventory/lots"); Assert.Equal(3, lots.GetArrayLength()); Assert.Equal(25m, lots.EnumerateArray().Where(x => !x.GetProperty("receiptReversed").GetBoolean()).Sum(x => x.GetProperty("acquisitionCost").GetDecimal())); Assert.Equal(2m, lots.EnumerateArray().Sum(x => x.GetProperty("balance").GetDecimal()));
+        var buyPayment = new { OperationId = Guid.NewGuid(), Amount = 10m, PaymentDate = "2025-01-02" };
+        var paymentResponses = await Task.WhenAll(Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/payments", buyPayment), Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/payments", buyPayment));
+        Assert.All(paymentResponses, response => Assert.True(response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/payments", buyPayment with { OperationId = Guid.NewGuid(), Amount = 16m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/payments", buyPayment with { OperationId = Guid.NewGuid(), Amount = 15m })).StatusCode);
+        installmentList = await alice.GetFromJsonAsync<JsonElement>($"{purchasePath}/{purchaseId}/installments"); Assert.All(installmentList.EnumerateArray(), i => Assert.Equal(0m, i.GetProperty("pending").GetDecimal()));
+        var purchaseStatement = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/expenditures/statement?from=2025-01-01&to=2025-12-31"); Assert.Equal(2, purchaseStatement.EnumerateArray().Count(x => x.TryGetProperty("purchaseId", out var p) && p.ValueKind == JsonValueKind.String && p.GetGuid() == purchaseId));
+        var forbiddenCancel = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-03", Reason = "Teste" };
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/cancel", forbiddenCancel)).StatusCode);
+        using (var paymentScope = factory.Services.CreateScope()) { var db = paymentScope.ServiceProvider.GetRequiredService<AppDbContext>(); Assert.Equal(25m, await db.Set<CommerceManager.Api.Finance.InitialExpenditure>().Where(x => x.CompanyId == c1).SumAsync(x => x.Amount)); Assert.Equal(2, await db.Set<CommerceManager.Api.Purchasing.PurchasePayment>().CountAsync(x => x.CompanyId == c1)); }
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Patch, $"{catalog}/categories/{categoryId}/deactivate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}", product with { Price = 12m, Name = "Nome alterado" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{catalog}/products", product with { Sku = "NOVO" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"{catalog}/products/{productId}")).StatusCode);
+        var inventory = $"/api/companies/{c1}/inventory";
+        var adjustIn = new { OperationId = Guid.NewGuid(), ProductId = productId, Quantity = 10m, UnitCost = (decimal?)10m, EffectiveDate = "2025-01-03", Reason = "Contagem", Batch = "inventário", ExpiresAt = (string?)null };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", adjustIn)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", adjustIn)).StatusCode);
+        var adjustOut = new { OperationId = Guid.NewGuid(), ProductId = productId, Quantity = -3m, UnitCost = (decimal?)null, EffectiveDate = "2025-01-04", Reason = "Perda", Batch = (string?)null, ExpiresAt = (string?)null };
+        var adjustResponses = await Task.WhenAll(Send(alice, HttpMethod.Post, $"{inventory}/adjustments", adjustOut), Send(alice, HttpMethod.Post, $"{inventory}/adjustments", adjustOut));
+        Assert.All(adjustResponses, response => Assert.True(response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", adjustOut with { OperationId = Guid.NewGuid(), Quantity = -10m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", new { OperationId = Guid.NewGuid(), ProductId = productId, Quantity = -1m, UnitCost = (decimal?)null, EffectiveDate = "2025-01-04", Reason = "Contagem antiga", Batch = (string?)null, ExpiresAt = (string?)null, ExpectedBalance = 12m })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(bob, HttpMethod.Post, $"{inventory}/adjustments", adjustOut with { OperationId = Guid.NewGuid() })).StatusCode);
+        var inventoryLots = await alice.GetFromJsonAsync<JsonElement>($"{inventory}/lots"); Assert.Equal(9m, inventoryLots.EnumerateArray().Sum(x => x.GetProperty("balance").GetDecimal()));
+        receiptHistory = await alice.GetFromJsonAsync<JsonElement>($"{purchasePath}/{purchaseId}/receipts"); var consumedReceiptId = receiptHistory.EnumerateArray().First(x => x.GetProperty("reversal").ValueKind == JsonValueKind.Null).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{purchaseId}/receipts/{consumedReceiptId}/reverse", reverseReceipt with { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-04" })).StatusCode);
+        var inventoryMovements = await alice.GetFromJsonAsync<JsonElement>($"{inventory}/movements"); Assert.Equal(-35m, inventoryMovements.EnumerateArray().Where(x => x.GetProperty("movementType").GetString() == "AdjustmentOut").Sum(x => x.GetProperty("totalCost").GetDecimal()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}", product with { Price = 12m, Unit = "kg" })).StatusCode);
+        var finished = await Send(alice, HttpMethod.Post, $"{catalog}/products", product with { Sku = "FAB", Name = "Fabricado", Type = "Manufactured", CategoryId = (Guid?)null }); Assert.Equal(HttpStatusCode.Created, finished.StatusCode);
+        var finishedId = (await finished.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var production = $"/api/companies/{c1}/production";
+        var recipe = new { ProductId = finishedId, Yield = 2m, PlannedLossPercent = 0m, EffectiveDate = "2025-01-01", Components = new[] { new { ProductId = productId, Quantity = 3m, Unit = "unit" } } };
+        var recipeResponse = await Send(alice, HttpMethod.Post, $"{production}/recipes", recipe); Assert.Equal(HttpStatusCode.Created, recipeResponse.StatusCode);
+        var recipeId = (await recipeResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var cyclic = new { ProductId = finishedId, Yield = 1m, PlannedLossPercent = 0m, EffectiveDate = "2025-01-01", Components = new[] { new { ProductId = finishedId, Quantity = 1m, Unit = "unit" } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{production}/recipes", cyclic)).StatusCode);
+        var draftProduction = new { OperationId = Guid.NewGuid(), RecipeId = recipeId, PlannedQuantity = 2m, OrderDate = "2025-01-04" };
+        var draftResult = await Send(alice, HttpMethod.Post, $"{production}/orders", draftProduction); Assert.Equal(HttpStatusCode.Created, draftResult.StatusCode);
+        var productionId = (await draftResult.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var recipeEstimate = await alice.GetFromJsonAsync<JsonElement>($"{production}/recipes/{recipeId}/estimate");
+        var orderEstimate = await alice.GetFromJsonAsync<JsonElement>($"{production}/orders/{productionId}/estimate");
+        Assert.Equal(orderEstimate.GetProperty("totalCost").GetDecimal(), recipeEstimate.GetProperty("totalCost").GetDecimal());
+        Assert.Equal(recipeEstimate.GetProperty("totalCost").GetDecimal() / 2m, recipeEstimate.GetProperty("unitCost").GetDecimal());
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"{production}/recipes/{recipeId}/estimate")).StatusCode);
+        var complete = new { OperationId = Guid.NewGuid(), Quantity = 2m, EffectiveDate = "2025-01-05", Batch = "fabricado", ExpiresAt = (string?)null, Components = new[] { new { ProductId = productId, Quantity = 3m, Waste = 1m } } };
+        var completed = await Send(alice, HttpMethod.Post, $"{production}/orders/{productionId}/complete", complete); Assert.Equal(HttpStatusCode.Created, completed.StatusCode);
+        Assert.Equal(40m, (await completed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totalCost").GetDecimal());
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{production}/orders/{productionId}/complete", complete)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{production}/orders/{productionId}/complete", complete with { OperationId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(bob, HttpMethod.Post, $"{production}/orders/{productionId}/complete", complete)).StatusCode);
+        using (var productionScope = factory.Services.CreateScope()) { var pdb = productionScope.ServiceProvider.GetRequiredService<AppDbContext>(); Assert.Equal(1m, await pdb.Set<CommerceManager.Api.Production.ProductionConsumption>().Where(x => x.CompanyId == c1).SumAsync(x => x.Waste)); }
+        var secondDraft = await Send(alice, HttpMethod.Post, $"{production}/orders", draftProduction with { OperationId = Guid.NewGuid() }); Assert.Equal(HttpStatusCode.Created, secondDraft.StatusCode);
+        var secondProductionId = (await secondDraft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var tooMuch = complete with { OperationId = Guid.NewGuid(), Components = new[] { new { ProductId = productId, Quantity = 500m, Waste = 0m } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{production}/orders/{secondProductionId}/complete", tooMuch)).StatusCode);
+        using (var failureScope = factory.Services.CreateScope())
+        {
+            var db = failureScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var before = await db.Set<CommerceManager.Api.Inventory.StockMovement>().CountAsync(x => x.CompanyId == c1);
+            await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER [test_production_stock_failure] ON [StockMovement] AFTER INSERT AS THROW 51000, 'test failure', 1");
+            try { Assert.Equal(HttpStatusCode.InternalServerError, (await Send(alice, HttpMethod.Post, $"{production}/orders/{secondProductionId}/complete", complete with { OperationId = Guid.NewGuid(), Components = new[] { new { ProductId = productId, Quantity = 1m, Waste = 0m } } })).StatusCode); }
+            finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER [test_production_stock_failure]"); }
+            Assert.Equal(before, await db.Set<CommerceManager.Api.Inventory.StockMovement>().CountAsync(x => x.CompanyId == c1));
+            Assert.False(await db.Set<CommerceManager.Api.Production.ProductionCompletion>().AnyAsync(x => x.CompanyId == c1 && x.OrderId == secondProductionId));
+        }
+        var pricing = $"/api/companies/{c1}/pricing/{productId}";
+        var pricingPolicy = new { Method = "Automatic", TargetMargin = 25m, FeePercent = 5m, TaxPercent = 5m, MinimumMargin = 20m, CostIncreasePercent = 20m, ExpiryAlertDays = 30 };
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{pricing}/policy", pricingPolicy)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Put, $"{pricing}/policy", pricingPolicy with { TargetMargin = 95m })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync(pricing)).StatusCode);
+        var priceAnalysis = await alice.GetFromJsonAsync<JsonElement>(pricing); Assert.Equal(15.38m, priceAnalysis.GetProperty("suggestedPrice").GetDecimal());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Put, $"{catalog}/products/{productId}", product with { Price = 12m, MinimumStock = 6m, DesiredStock = 10m })).StatusCode);
+        var alertPath = $"/api/companies/{c1}/alerts";
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Post, $"{alertPath}/refresh", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Post, $"{alertPath}/refresh", null)).StatusCode);
+        var alerts = await alice.GetFromJsonAsync<JsonElement>(alertPath);
+        Assert.Single(alerts.EnumerateArray(), x => x.GetProperty("kind").GetString() == "LowStock");
+        Assert.Single(alerts.EnumerateArray(), x => x.GetProperty("kind").GetString() == "LowMargin");
+        var alertId = alerts.EnumerateArray().First(x => x.GetProperty("kind").GetString() == "LowStock").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(bob, HttpMethod.Patch, $"{alertPath}/{alertId}/acknowledge", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Patch, $"{alertPath}/{alertId}/acknowledge", null)).StatusCode);
+        var confirmPrice = new { OperationId = Guid.NewGuid(), Price = 16m, Method = "Automatic", Reason = "Revisão" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{pricing}/price", confirmPrice)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{pricing}/price", confirmPrice)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{pricing}/price", confirmPrice with { Price = 17m })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Post, $"{alertPath}/refresh", null)).StatusCode);
+        var refreshedAlerts = await alice.GetFromJsonAsync<JsonElement>(alertPath); Assert.NotEqual(JsonValueKind.Null, refreshedAlerts.EnumerateArray().Single(x => x.GetProperty("kind").GetString() == "LowMargin").GetProperty("resolvedAt").ValueKind);
+        var expiredIn = adjustIn with { OperationId = Guid.NewGuid(), Quantity = 2m, UnitCost = (decimal?)3m, EffectiveDate = "2025-01-06", Batch = "vencido", ExpiresAt = (string?)"2025-01-06" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", expiredIn)).StatusCode);
+        var withExpired = await alice.GetFromJsonAsync<JsonElement>($"{inventory}/lots"); var expiredId = withExpired.EnumerateArray().Single(x => x.GetProperty("batch").GetString() == "vencido").GetProperty("id").GetGuid();
+        var disposal = new { OperationId = Guid.NewGuid(), LotId = expiredId, Quantity = 2m, EffectiveDate = "2025-01-07", Reason = "Validade vencida", Kind = "Disposal" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{inventory}/disposals", disposal)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{inventory}/disposals", disposal)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{inventory}/disposals", disposal with { OperationId = Guid.NewGuid() })).StatusCode);
+        var countWithoutDifference = new { OperationId = Guid.NewGuid(), ProductId = productId, Quantity = 0m, UnitCost = (decimal?)null, EffectiveDate = "2025-01-08", Reason = "Contagem confirmada", Batch = (string?)null, ExpiresAt = (string?)null, ExpectedBalance = 5m };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", countWithoutDifference)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{inventory}/adjustments", countWithoutDifference)).StatusCode);
+        var counts = await alice.GetFromJsonAsync<JsonElement>($"{inventory}/counts"); Assert.Single(counts.EnumerateArray()); Assert.Equal(5m, counts[0].GetProperty("physicalQuantity").GetDecimal());
+        var kit = await Send(alice, HttpMethod.Post, $"{catalog}/products", product with { Sku = "KIT", Name = "Kit", Type = "Kit", CategoryId = (Guid?)null }); Assert.Equal(HttpStatusCode.Created, kit.StatusCode);
+        var kitId = (await kit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var kitRecipeRequest = new { ProductId = kitId, Yield = 1m, PlannedLossPercent = 0m, EffectiveDate = "2025-01-01", Components = new[] { new { ProductId = finishedId, Quantity = 2m, Unit = "unit" } }, OperationId = Guid.NewGuid() };
+        var kitRecipe = await Send(alice, HttpMethod.Post, $"{production}/recipes", kitRecipeRequest); Assert.Equal(HttpStatusCode.Created, kitRecipe.StatusCode); var kitRecipeId = (await kitRecipe.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{production}/recipes", kitRecipeRequest)).StatusCode);
+        var kitOrderRequest = new { OperationId = Guid.NewGuid(), RecipeId = kitRecipeId, PlannedQuantity = 1m, OrderDate = "2025-01-08" };
+        var kitOrder1 = await Send(alice, HttpMethod.Post, $"{production}/orders", kitOrderRequest); var kitOrder2 = await Send(alice, HttpMethod.Post, $"{production}/orders", kitOrderRequest with { OperationId = Guid.NewGuid() });
+        var kitOrderId1 = (await kitOrder1.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid(); var kitOrderId2 = (await kitOrder2.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var kitComplete = new { OperationId = Guid.NewGuid(), Quantity = 1m, EffectiveDate = "2025-01-08", Batch = "kit", ExpiresAt = (string?)null, Components = new[] { new { ProductId = finishedId, Quantity = 2m, Waste = 0m } } };
+        var concurrentProduction = await Task.WhenAll(Send(alice, HttpMethod.Post, $"{production}/orders/{kitOrderId1}/complete", kitComplete), Send(alice, HttpMethod.Post, $"{production}/orders/{kitOrderId2}/complete", kitComplete with { OperationId = Guid.NewGuid() }));
+        Assert.Single(concurrentProduction, r => r.StatusCode == HttpStatusCode.Created); Assert.Single(concurrentProduction, r => r.StatusCode == HttpStatusCode.BadRequest);
+        var finalLots = await alice.GetFromJsonAsync<JsonElement>($"{inventory}/lots"); Assert.All(finalLots.EnumerateArray(), x => Assert.True(x.GetProperty("balance").GetDecimal() >= 0));
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Patch, $"{catalog}/products/{productId}/deactivate", null)).StatusCode);
+        var inactiveProduct = await alice.GetFromJsonAsync<JsonElement>($"{catalog}/products/{productId}"); Assert.False(inactiveProduct.GetProperty("active").GetBoolean());
         var path = $"/api/companies/{c1}/partners";
         Assert.Empty((await alice.GetFromJsonAsync<JsonElement>(path)).EnumerateArray());
         var partner = new { PersonType = "Individual", Name = "Ana", DisplayName = "Ana", TaxIdentifier = "529.982.247-25", Email = "ana@example.com", Phone = "123", JoinedAt = "2024-01-01", Notes = "observação" };
         var created = await Send(alice, HttpMethod.Post, path, partner); Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var partnerDraft = draft with { OperationId = Guid.NewGuid(), Lines = new[] { new { ProductId = finishedId, Quantity = 2m, UnitPrice = 10m, Discount = 0m } } };
+        var partnerPurchaseResponse = await Send(alice, HttpMethod.Post, purchasePath, partnerDraft); Assert.Equal(HttpStatusCode.Created, partnerPurchaseResponse.StatusCode);
+        var partnerPurchaseId = (await partnerPurchaseResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var cashBeforePartner = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/expenditures/cash");
+        var partnerConfirm = new { OperationId = Guid.NewGuid(), PaymentSource = "Partner", PartnerId = (Guid?)id, ExistingExpenditureId = (Guid?)null };
+        var partnerConfirmation = await Send(alice, HttpMethod.Post, $"{purchasePath}/{partnerPurchaseId}/confirm", partnerConfirm); Assert.Equal(HttpStatusCode.Created, partnerConfirmation.StatusCode);
+        var partnerExpenseId = (await partnerConfirmation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("expenditureId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{partnerPurchaseId}/confirm", partnerConfirm)).StatusCode);
+        var cashAfterPartner = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/expenditures/cash"); Assert.Equal(cashBeforePartner.GetProperty("balance").GetDecimal(), cashAfterPartner.GetProperty("balance").GetDecimal()); Assert.Equal(25m, cashAfterPartner.GetProperty("pending").GetDecimal());
+        var partnerReverse = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-08", Reason = "Cancelamento" };
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"/api/companies/{c1}/financial-reversals/expenditure/{partnerExpenseId}", partnerReverse)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{partnerPurchaseId}/cancel", partnerReverse)).StatusCode);
+        var afterPartnerCancel = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/expenditures/cash"); Assert.Equal(0m, afterPartnerCancel.GetProperty("pending").GetDecimal());
+        var standalone = new { OperationId = Guid.NewGuid(), PartnerId = (Guid?)id, Amount = 25m, ExpenseDate = "2025-01-01", Description = "Compra anterior", Category = "Estoque e insumos", EconomicNature = "Estoque", PaymentSource = "Partner", Reference = "outro" };
+        var standaloneResponse = await Send(alice, HttpMethod.Post, $"/api/companies/{c1}/expenditures", standalone); Assert.Equal(HttpStatusCode.Created, standaloneResponse.StatusCode);
+        var standaloneId = (await standaloneResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var linkDraft = await Send(alice, HttpMethod.Post, purchasePath, partnerDraft with { OperationId = Guid.NewGuid() }); Assert.Equal(HttpStatusCode.Created, linkDraft.StatusCode);
+        var linkId = (await linkDraft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var linkedConfirm = partnerConfirm with { OperationId = Guid.NewGuid(), ExistingExpenditureId = (Guid?)standaloneId };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{linkId}/confirm", linkedConfirm)).StatusCode);
+        var duplicateDraft = await Send(alice, HttpMethod.Post, purchasePath, partnerDraft with { OperationId = Guid.NewGuid() }); Assert.Equal(HttpStatusCode.Created, duplicateDraft.StatusCode);
+        var duplicateId = (await duplicateDraft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{duplicateId}/confirm", linkedConfirm with { OperationId = Guid.NewGuid() })).StatusCode);
+        var cancelLinked = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-08", Reason = "Vínculo incorreto" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{linkId}/cancel", cancelLinked)).StatusCode);
+        var standaloneAfterCancel = await alice.GetFromJsonAsync<JsonElement>($"/api/companies/{c1}/expenditures"); Assert.Contains(standaloneAfterCancel.EnumerateArray(), e => e.GetProperty("id").GetGuid() == standaloneId && !e.GetProperty("cancelled").GetBoolean());
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{duplicateId}/confirm", linkedConfirm with { OperationId = Guid.NewGuid() })).StatusCode);
+        var cancelDraft = new { OperationId = Guid.NewGuid(), EffectiveDate = "2025-01-08", Reason = "Pedido duplicado" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{duplicateId}/cancel", cancelDraft)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{duplicateId}/cancel", cancelDraft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, $"{purchasePath}/{duplicateId}/cancel", cancelDraft with { OperationId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, path, partner)).StatusCode);
         var initial = partner with { Name = "Sócio com capital", TaxIdentifier = (string)null! };
         var operation = Guid.NewGuid();
@@ -146,16 +349,19 @@ public class FoundationTests
         var initialId = (await initialResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await Send(alice, HttpMethod.Post, path, initialRequest)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(alice, HttpMethod.Post, path, initialRequest with { InitialCapital = 2500m })).StatusCode);
-        using (var verification = factory.Services.CreateScope()) {
+        using (var verification = factory.Services.CreateScope())
+        {
             var db = verification.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Equal(1, await db.Set<CommerceManager.Api.Finance.CapitalContribution>().CountAsync(x => x.CompanyId == c1 && x.PartnerId == initialId));
             Assert.Equal(2000m, await db.Set<CommerceManager.Api.Finance.ContributionCashEntry>().Where(x => x.CompanyId == c1).SumAsync(x => x.Amount));
             await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER [test_partner_cash_failure] ON [ContributionCashEntry] AFTER INSERT AS THROW 51000, 'test failure', 1");
-            try {
+            try
+            {
                 var failed = initialRequest with { OperationId = Guid.NewGuid(), Name = "Falha transacional" };
                 Assert.Equal(HttpStatusCode.BadRequest, (await Send(alice, HttpMethod.Post, path, failed)).StatusCode);
                 Assert.False(await db.Set<CommerceManager.Api.BusinessPartner>().AnyAsync(x => x.CompanyId == c1 && x.Name == failed.Name));
-            } finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER [test_partner_cash_failure]"); }
+            }
+            finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER [test_partner_cash_failure]"); }
         }
         Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, $"/api/companies/{c2}/partners", partner)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, path, partner with { PersonType = "Company", Name = "Empresa sócia", TaxIdentifier = "11222333000181" })).StatusCode);
