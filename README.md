@@ -45,7 +45,7 @@ API OpenAPI de desenvolvimento: `https://localhost:7246/openapi/v1.json`. Health
 
 ## Testes
 
-Para testes locais, execute `node scripts/test-local.mjs` com Docker em execução e a licença do SQL Server Developer aceita. O comando cria um container descartável e limpo para cada execução, sem exigir configuração de banco por branch. Para executar `dotnet test` diretamente, configure `COMMERCE_TEST_CONNECTION` para um banco exclusivo de testes; nunca use desenvolvimento, homologação ou produção. A interface é verificada com `npm ci`, `npm run lint` e `npm run build` em `src/frontend`.
+Para testes locais, execute `node scripts/test-local.mjs` com Docker em execução e a licença do SQL Server Developer aceita. O comando cria um container descartável e limpo para cada execução, sem exigir configuração de banco por branch. Para executar `dotnet test` diretamente, use um servidor SQL descartável e exclusivo de testes, configure `COMMERCE_TEST_CONNECTION` e defina `COMMERCE_TEST_DISPOSABLE_SERVER=1`; o teste de atualização cria um banco adicional nesse servidor descartável. Nunca use desenvolvimento, homologação ou produção. A interface é verificada com `npm ci`, `npm run lint` e `npm run build` em `src/frontend`.
 
 O CI foi configurado em `.github/workflows/ci.yml`; sua execução no GitHub ainda depende de push e disponibilidade do runner. Não há deploy remoto automático. Consulte [arquitetura](docs/architecture.md), [testes](docs/testing.md), [ambientes](docs/environments.md) e [publicação](docs/deployment.md).
 

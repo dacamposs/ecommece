@@ -1,4 +1,4 @@
-﻿using CommerceManager.Api.Finance;
+using CommerceManager.Api.Finance;
 
 namespace CommerceManager.IntegrationTests;
 

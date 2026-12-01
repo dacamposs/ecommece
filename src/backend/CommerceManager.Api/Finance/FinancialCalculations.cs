@@ -1,4 +1,4 @@
-﻿namespace CommerceManager.Api.Finance;
+namespace CommerceManager.Api.Finance;
 
 /// <summary>Pure calculations for financial projections. Persistence and authorization are separate concerns.</summary>
 public static class FinancialCalculations

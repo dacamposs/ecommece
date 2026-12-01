@@ -5,6 +5,12 @@ import Partners from './Partners'
 import Contributions from './Contributions'
 import Expenditures from './Expenditures'
 import Movements from './Movements'
+import Catalog from './Catalog'
+import PurchaseDrafts from './PurchaseDrafts'
+import Inventory from './Inventory'
+import Production from './Production'
+import Pricing from './Pricing'
+import Alerts from './Alerts'
 
 type Company = { id: string; name: string; role: string; currency: string; timeZone: string }
 class ApiError extends Error { readonly status: number; constructor(message: string, status: number) { super(message); this.status = status } }
@@ -50,9 +56,22 @@ function CompanyForm({ edit = false }: { edit?: boolean }) {
 function Home() {
   const { id } = useParams(); const [company, setCompany] = useState<Company>(); const [error, setError] = useState('')
   useEffect(() => { api<Company>(`/api/companies/${id}`).then(setCompany).catch(e => setError(e.message)) }, [id])
-  return <main><Link to="/empresas">← Trocar empresa</Link>{error && <p role="alert">{error}</p>}{company && <><h1>{company.name}</h1><p>Empresa ativa</p><Link to={`/empresas/${id}/configuracoes`}>Configurações</Link> <Link to={`/empresas/${id}/socios`}>Sócios</Link> <Link to={`/empresas/${id}/financeiro`}>Financeiro → Movimentações</Link></>}</main>
+  return <main><Link to="/empresas">← Trocar empresa</Link>{error && <p role="alert">{error}</p>}{company && <><h1>{company.name}</h1><p>Empresa ativa</p><nav aria-label="Menu da empresa"><ul className="company-menu">
+    <li><Link to={`/empresas/${id}/configuracoes`}>Configurações</Link></li>
+    <li><Link to={`/empresas/${id}/socios`}>Sócios</Link></li>
+    <li><Link to={`/empresas/${id}/financeiro`}>Financeiro → Movimentações</Link></li>
+    <li><Link to={`/empresas/${id}/cadastros/produtos`}>Produtos</Link></li>
+    <li><Link to={`/empresas/${id}/cadastros/insumos`}>Insumos e embalagens</Link></li>
+    <li><Link to={`/empresas/${id}/cadastros/categorias`}>Categorias</Link></li>
+    <li><Link to={`/empresas/${id}/cadastros/fornecedores`}>Fornecedores</Link></li>
+    <li><Link to={`/empresas/${id}/compras`}>Compras</Link></li>
+    <li><Link to={`/empresas/${id}/estoque`}>Estoque</Link></li>
+    <li><Link to={`/empresas/${id}/producao`}>Produção e kits</Link></li>
+    <li><Link to={`/empresas/${id}/precos`}>Precificação</Link></li>
+    <li><Link to={`/empresas/${id}/alertas`}>Alertas</Link></li>
+  </ul></nav></>}</main>
 }
-export default function App() { return <BrowserRouter><Routes><Route path="/" element={<Navigate to="/empresas" replace />} /><Route path="/login" element={<Auth />} /><Route path="/cadastro" element={<Auth register />} /><Route path="/empresas" element={<Companies />} /><Route path="/empresas/nova" element={<CompanyForm />} /><Route path="/empresas/:id" element={<Home />} /><Route path="/empresas/:id/financeiro" element={<Movements api={api} />} /><Route path="/empresas/:id/aplicacoes" element={<Expenditures api={api} />} /><Route path="/empresas/:id/aportes" element={<Contributions api={api} />} /><Route path="/empresas/:id/socios" element={<Partners api={api} />} /><Route path="/empresas/:id/configuracoes" element={<CompanyForm edit />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter> }
+export default function App() { return <BrowserRouter><Routes><Route path="/" element={<Navigate to="/empresas" replace />} /><Route path="/login" element={<Auth />} /><Route path="/cadastro" element={<Auth register />} /><Route path="/empresas" element={<Companies />} /><Route path="/empresas/nova" element={<CompanyForm />} /><Route path="/empresas/:id" element={<Home />} /><Route path="/empresas/:id/precos" element={<Pricing api={api} />} /><Route path="/empresas/:id/alertas" element={<Alerts api={api} />} /><Route path="/empresas/:id/producao" element={<Production api={api} />} /><Route path="/empresas/:id/estoque" element={<Inventory api={api} />} /><Route path="/empresas/:id/compras/:purchaseId" element={<PurchaseDrafts api={api} />} /><Route path="/empresas/:id/compras" element={<PurchaseDrafts api={api} />} /><Route path="/empresas/:id/cadastros" element={<Catalog key="products" api={api} section="products" />} /><Route path="/empresas/:id/cadastros/produtos" element={<Catalog key="products" api={api} section="products" />} /><Route path="/empresas/:id/cadastros/insumos" element={<Catalog key="supplies" api={api} section="supplies" />} /><Route path="/empresas/:id/cadastros/categorias" element={<Catalog api={api} section="categories" />} /><Route path="/empresas/:id/cadastros/fornecedores" element={<Catalog api={api} section="suppliers" />} /><Route path="/empresas/:id/financeiro" element={<Movements api={api} />} /><Route path="/empresas/:id/aplicacoes" element={<Expenditures api={api} />} /><Route path="/empresas/:id/aportes" element={<Contributions api={api} />} /><Route path="/empresas/:id/socios" element={<Partners api={api} />} /><Route path="/empresas/:id/configuracoes" element={<CompanyForm edit />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter> }
 
 
 

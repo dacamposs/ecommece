@@ -21,7 +21,7 @@ jobs:
       - run: dotnet build CommerceManager.slnx --no-restore --configuration Release
       - run: npm ci
         working-directory: src/frontend
-      - run: npm run lint && npm run build
+      - run: npm run lint && npm run test && npm run build
         working-directory: src/frontend
       - name: Preparar SQL Server de testes
         shell: bash
@@ -29,6 +29,7 @@ jobs:
           password="Test-$(openssl rand -hex 20)aA1!"
           echo "::add-mask::$password"
           echo "COMMERCE_TEST_CONNECTION=Server=127.0.0.1,14333;Database=CommerceManagerTests;User Id=sa;Password=$password;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+          echo "COMMERCE_TEST_DISPOSABLE_SERVER=1" >> "$GITHUB_ENV"
           docker run -d --name commerce-test -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$password" -p 127.0.0.1:14333:1433 mcr.microsoft.com/mssql/server:2022-CU11-ubuntu-22.04
           for i in {1..60}; do
             if docker exec commerce-test /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$password" -Q 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
