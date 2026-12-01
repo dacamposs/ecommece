@@ -1,7 +1,8 @@
 ﻿:root {
-  --color-primary: #6255c4; --color-primary-hover: #5143b1; --color-primary-light: #f0edfc;
-  --color-background: #f8f9fc; --color-surface: #fff; --color-text: #25283a; --color-secondary: #62677a; --color-muted: #707587; --color-border: #eaeaf0;
-  --color-success: #39845d; --color-success-bg: #e9f6ee; --color-warning: #94601f; --color-warning-bg: #fff3e5; --color-danger: #a53f47; --color-danger-bg: #fceced; --color-info: #42669e; --color-info-bg: #e9f0fc;
+  --color-primary: #5145cd; --color-primary-hover: #4338b5; --color-primary-active: #3730a3; --color-primary-light: #efedff;
+  --color-brand-dark: #27233f; --color-brand-surface: #393452; --color-brand-text: #fff; --color-brand-muted: #e3def5;
+  --color-background: #f6f7fb; --color-surface: #fff; --color-surface-hover: #f1f2f8; --color-text: #202333; --color-secondary: #62677a; --color-muted: #72778a; --color-border: #e2e5ee;
+  --color-success: #16765d; --color-success-bg: #e7f6ef; --color-warning: #965100; --color-warning-bg: #fff4e5; --color-danger: #b53647; --color-danger-bg: #fcecef; --color-info: #2867b7; --color-info-bg: #eaf2ff;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
   --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --shadow-sm: 0 2px 12px rgb(37 40 58 / 4%); --control-height: 42px; --content-width: 1440px;
 }

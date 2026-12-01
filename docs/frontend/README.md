@@ -16,3 +16,5 @@ A migração está em andamento. Faltam componentes e templates previstos, migra
 
 As telas de estoque e compras passaram a usar tabelas compartilhadas para lotes, contagens, movimentações e compras, mantendo os formulários e operações existentes. As consultas iniciais ignoram respostas após desmontagem da página e não apresentam falhas como listas vazias.
 A lista de sócios usa o mesmo padrão de tabela e aplica o filtro pela API. Respostas de filtros anteriores são ignoradas quando o usuário altera a seleção.
+
+A autenticação usa layout próprio, `autocomplete` e prevenção de envios simultâneos. Após login/cadastro, uma empresa autorizada é aberta automaticamente; com várias, a seleção é explícita. Em caso de falha na consulta, a seleção oferece nova tentativa. O shell ainda usa o seletor anterior para trocar de empresa e os formulários legados ainda não possuem proteção compartilhada para alterações não salvas. As máscaras especializadas e sua normalização ainda precisam ser implementadas e validadas antes de serem adotadas; não substitua os campos atuais por componentes que alterem contratos ou precisão.

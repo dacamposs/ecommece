@@ -24,7 +24,7 @@ export default function Dashboard({ api }: { api: Api }) {
   return <main><PageHeader title="Visão geral" description={data ? `Acompanhe a operação de ${data.company.name}.` : 'Acompanhe a operação da empresa.'} />
     {error ? <p role="alert">{error} <button type="button" onClick={() => window.location.reload()}>Tentar novamente</button></p> : !data ? <LoadingState /> : <>
       <section aria-label="Indicadores" className="metrics-grid">
-        <MetricCard title="Saldo em caixa" value={currency(data.cash.balance, data.company.currency)} description="Saldo disponível registrado" to={`/empresas/${id}/financeiro`} />
+        <MetricCard highlight title="Saldo em caixa" value={currency(data.cash.balance, data.company.currency)} description="Saldo disponível registrado" to={`/empresas/${id}/financeiro`} />
         <MetricCard title="Compromissos pendentes" value={currency(data.cash.pendingTotal, data.company.currency)} description="Compras e reembolsos pendentes" to={`/empresas/${id}/financeiro`} />
         <MetricCard title="Alertas em aberto" value={String(alerts.length)} description="Alertas ainda não resolvidos" to={`/empresas/${id}/alertas`} />
       </section>

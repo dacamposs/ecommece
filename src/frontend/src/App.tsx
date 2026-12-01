@@ -4,7 +4,9 @@ import './App.css'
 import AppShell from './app/AppShell'
 import Dashboard from './features/dashboard/Dashboard'
 import DesignSystemCatalog from './design-system/Catalog'
-import { api, ApiError } from './shared/api/client'
+import { api } from './shared/api/client'
+import Auth from './features/auth/Auth'
+import Companies from './features/auth/Companies'
 import Partners from './Partners'
 import Contributions from './Contributions'
 import Expenditures from './Expenditures'
@@ -17,22 +19,6 @@ import Pricing from './Pricing'
 import Alerts from './Alerts'
 
 type Company = { id: string; name: string; role: string; currency: string; timeZone: string }
-function Auth({ register = false }: { register?: boolean }) {
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState('')
-  const navigate = useNavigate()
-  async function submit(e: FormEvent) { e.preventDefault(); setError(''); try {
-    await api(`/api/auth/${register ? 'register' : 'login'}`, 'POST', { email, password })
-    if (register) { await api('/api/auth/login', 'POST', { email, password }) }
-    navigate('/empresas')
-  } catch (err) { setError((err as Error).message) } }
-  return <main><h1>{register ? 'Criar conta' : 'Entrar'}</h1><form onSubmit={submit}><label>E-mail<input type="email" required maxLength={256} value={email} onChange={e => setEmail(e.target.value)} /></label><label>Senha<input type="password" required minLength={12} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} /></label>{register && <p>A senha deve conter pelo menos 12 caracteres, letras maiúsculas e minúsculas, número e símbolo.</p>}{error && <p role="alert">{error}</p>}<button>{register ? 'Cadastrar' : 'Entrar'}</button></form><p><Link to={register ? '/login' : '/cadastro'}>{register ? 'Já tenho conta' : 'Criar conta'}</Link></p></main>
-}
-function Companies() {
-  const [companies, setCompanies] = useState<Company[]>([]); const [error, setError] = useState(''); const navigate = useNavigate()
-  useEffect(() => { api<Company[]>('/api/companies').then(setCompanies).catch(e => { if (e instanceof ApiError && e.status === 401) navigate('/login', { replace: true }); else setError(e.message) }) }, [navigate])
-  async function logout() { try { await api('/api/auth/logout', 'POST'); navigate('/login') } catch (e) { setError((e as Error).message) } }
-  return <main><header><h1>Empresas</h1><button onClick={logout}>Sair</button></header>{error && <p role="alert">{error}</p>}<p>Selecione uma empresa para continuar.</p><ul>{companies.map(c => <li key={c.id}><Link to={`/empresas/${c.id}`}>{c.name}</Link> — {c.role === 'Owner' ? 'Proprietário' : 'Administrador'}</li>)}</ul><Link to="/empresas/nova">Cadastrar empresa</Link></main>
-}
 function CompanyForm({ edit = false }: { edit?: boolean }) {
   const { id } = useParams(); const navigate = useNavigate(); const [name, setName] = useState(''); const [currency, setCurrency] = useState('BRL'); const [timeZone, setTimeZone] = useState('America/Sao_Paulo'); const [error, setError] = useState('')
   useEffect(() => { if (edit) api<Company>(`/api/companies/${id}`).then(c => { setName(c.name); setCurrency(c.currency); setTimeZone(c.timeZone) }).catch(e => setError(e.message)) }, [edit, id])
