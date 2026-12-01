@@ -15,6 +15,35 @@ namespace CommerceManager.IntegrationTests;
 public class FoundationTests
 {
     [Fact]
+    public async Task CompanyCreation_SavesPartnersAndInitialCapitalTogether()
+    {
+        var connection = Environment.GetEnvironmentVariable("COMMERCE_TEST_CONNECTION") ?? throw new InvalidOperationException("Defina COMMERCE_TEST_CONNECTION para banco de testes dedicado.");
+        Environment.SetEnvironmentVariable("ConnectionStrings__CommerceManager", connection);
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Development"));
+        using (var scope = factory.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        var credentials = new { Email = $"company-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
+        Assert.Equal(HttpStatusCode.Created, (await Send(client, HttpMethod.Post, "/api/auth/register", credentials)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(client, HttpMethod.Post, "/api/auth/login", credentials)).StatusCode);
+        var partners = new[] { new { Name = "Ana", PersonType = "Individual", JoinedAt = "2025-01-01", InitialCapital = 1000m, CapitalEffectiveDate = "2025-01-01" }, new { Name = "Empresa sócia", PersonType = "Company", JoinedAt = "2025-01-01", InitialCapital = 500m, CapitalEffectiveDate = "2025-01-02" } };
+        var company = new { Name = "Empresa inicial", Currency = "BRL", TimeZone = "America/Sao_Paulo", Partners = partners };
+        var invalid = company with { Partners = new[] { partners[0] with { InitialCapital = -1m } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, HttpMethod.Post, "/api/companies", invalid)).StatusCode);
+        var futureDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd");
+        var future = company with { Partners = new[] { partners[0] with { JoinedAt = futureDate, CapitalEffectiveDate = futureDate } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, HttpMethod.Post, "/api/companies", future)).StatusCode);
+        Assert.Empty(await client.GetFromJsonAsync<JsonElement[]>("/api/companies") ?? []);
+        var response = await Send(client, HttpMethod.Post, "/api/companies", company);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        using var check = factory.Services.CreateScope();
+        var db = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(2, await db.Set<CommerceManager.Api.BusinessPartner>().CountAsync(x => x.CompanyId == id));
+        Assert.Equal(1500m, await db.Set<CommerceManager.Api.Finance.CapitalContribution>().Where(x => x.CompanyId == id).SumAsync(x => x.Amount));
+        Assert.Equal(1500m, await db.Set<CommerceManager.Api.Finance.ContributionCashEntry>().Where(x => x.CompanyId == id).SumAsync(x => x.Amount));
+    }
+
+    [Fact]
     public async Task Contributions_AreAtomicIdempotentAndTenantIsolated()
     {
         var connection = Environment.GetEnvironmentVariable("COMMERCE_TEST_CONNECTION") ?? throw new InvalidOperationException("Defina COMMERCE_TEST_CONNECTION para banco de testes dedicado.");
@@ -23,8 +52,8 @@ public class FoundationTests
         using (var scope = factory.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         using var outsider = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
-        var a = new { Email = $"contribution-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!" };
-        var b = new { Email = $"outside-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!" };
+        var a = new { Email = $"contribution-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
+        var b = new { Email = $"outside-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
         Assert.Equal(HttpStatusCode.Created, (await Send(client, HttpMethod.Post, "/api/auth/register", a)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, HttpMethod.Post, "/api/auth/login", a)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await Send(outsider, HttpMethod.Post, "/api/auth/register", b)).StatusCode);
@@ -124,8 +153,8 @@ public class FoundationTests
         using (var scope = factory.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
         using var alice = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         using var bob = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
-        var a = new { Email = $"partner-a-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!" };
-        var b = new { Email = $"partner-b-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!" };
+        var a = new { Email = $"partner-a-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
+        var b = new { Email = $"partner-b-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
         Assert.Equal(HttpStatusCode.Created, (await Send(alice, HttpMethod.Post, "/api/auth/register", a)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(alice, HttpMethod.Post, "/api/auth/login", a)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await Send(bob, HttpMethod.Post, "/api/auth/register", b)).StatusCode);
@@ -400,8 +429,8 @@ public class FoundationTests
         using var alice = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         using var bob = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         var suffix = Guid.NewGuid().ToString("N");
-        var a = new { Email = $"a-{suffix}@example.com", Password = "Test-Password123!" };
-        var b = new { Email = $"b-{suffix}@example.com", Password = "Test-Password123!" };
+        var a = new { Email = $"a-{suffix}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
+        var b = new { Email = $"b-{suffix}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
         Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync("/openapi/v1.json")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync("/health/live")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync("/health/ready")).StatusCode);

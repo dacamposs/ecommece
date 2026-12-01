@@ -364,6 +364,10 @@ namespace CommerceManager.Api.Data.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("bit");
 
+                    b.Property<string>("FullName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
 

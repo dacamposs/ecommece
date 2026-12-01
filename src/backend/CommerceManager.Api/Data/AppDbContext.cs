@@ -12,7 +12,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CommerceManager.Api.Data;
 
-public sealed class AppUser : IdentityUser;
+public sealed class AppUser : IdentityUser
+{
+    public string? FullName { get; set; }
+}
 
 public sealed class Company
 {
@@ -54,6 +57,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<AppUser>().Property(x => x.FullName).HasMaxLength(160);
         model.Entity<ProductionConsumption>(e => { e.Property(x => x.Quantity).HasPrecision(16, 4); e.Property(x => x.Waste).HasPrecision(16, 4); e.HasIndex(x => new { x.CompanyId, x.CompletionId, x.ProductId }).IsUnique(); e.HasOne<ProductionCompletion>().WithMany().HasForeignKey(x => new { x.CompanyId, x.CompletionId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict); e.HasOne<Product>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ProductId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict); });
         model.Entity<RecipeVersion>(e => { e.HasIndex(x => new { x.CompanyId, x.OperationId }).IsUnique().HasFilter("[OperationId] IS NOT NULL"); e.Property(x => x.RequestHash).HasMaxLength(64); e.HasAlternateKey(x => new { x.CompanyId, x.Id }); e.HasIndex(x => new { x.CompanyId, x.ProductId, x.Version }).IsUnique(); e.Property(x => x.Yield).HasPrecision(16, 4); e.Property(x => x.PlannedLossPercent).HasPrecision(5, 2); e.Property(x => x.CreatedBy).HasMaxLength(450); e.HasOne<Product>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ProductId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict); });
         model.Entity<RecipeComponent>(e => { e.HasIndex(x => new { x.CompanyId, x.RecipeId, x.ProductId }).IsUnique(); e.Property(x => x.Quantity).HasPrecision(16, 4); e.Property(x => x.Unit).HasMaxLength(10); e.HasOne<RecipeVersion>().WithMany().HasForeignKey(x => new { x.CompanyId, x.RecipeId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict); e.HasOne<Product>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ProductId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict); });

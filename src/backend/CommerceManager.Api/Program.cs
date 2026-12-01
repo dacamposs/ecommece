@@ -75,10 +75,11 @@ app.MapHealthChecks("/health/live");
 app.MapGet("/health/ready", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
 app.MapGet("/api/csrf", (HttpContext http, IAntiforgery csrf) => Results.Ok(new { token = csrf.GetAndStoreTokens(http).RequestToken }));
 var auth = app.MapGroup("/api/auth").RequireRateLimiting("auth");
-auth.MapPost("/register", async (Credentials input, UserManager<AppUser> users) =>
+auth.MapPost("/register", async (Registration input, UserManager<AppUser> users) =>
 {
-    if (!Valid(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Informe um e-mail vÃ¡lido e uma senha entre 12 e 128 caracteres."] });
-    var user = new AppUser { UserName = input.Email.Trim(), Email = input.Email.Trim() };
+    if (!Valid(new Credentials(input.Email, input.Password)) || string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 160 || !ValidPhone(input.Phone) || input.ConfirmPassword != input.Password)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["registration"] = ["Confira nome, e-mail, celular e confirma\u00e7\u00e3o de senha. A senha deve ter entre 12 e 128 caracteres."] });
+    var user = new AppUser { UserName = input.Email.Trim(), Email = input.Email.Trim(), FullName = input.Name.Trim(), PhoneNumber = input.Phone.Trim() };
     var result = await users.CreateAsync(user, input.Password);
     return result.Succeeded ? Results.StatusCode(201) : Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["NÃ£o foi possÃ­vel cadastrar. Verifique se o e-mail jÃ¡ estÃ¡ em uso e se a senha atende Ã  polÃ­tica informada."] });
 });
@@ -101,11 +102,25 @@ companies.MapGet("/", async (ClaimsPrincipal principal, AppDbContext db) =>
 companies.MapPost("/", async (CompanyInput input, ClaimsPrincipal principal, AppDbContext db) =>
 {
     if (!ValidCompany(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["company"] = ["Informe nome, moeda de trÃªs letras e fuso horÃ¡rio vÃ¡lido."] });
+    var companyToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(input.TimeZone.Trim())).DateTime);
+    if (input.Partners is { Count: > 50 } || (input.Partners?.Any(p => p is null || (p.PersonType != "Individual" && p.PersonType != "Company") || string.IsNullOrWhiteSpace(p.Name) || p.Name.Trim().Length > 160 || p.JoinedAt == default || p.JoinedAt > companyToday || p.InitialCapital < 0 || (p.InitialCapital > 0 && (!FinancialCalculations.IsValidAmount(p.InitialCapital) || p.CapitalEffectiveDate is null || p.CapitalEffectiveDate < p.JoinedAt))) ?? false))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["partners"] = ["Confira os dados dos s\u00f3cios e do capital inicial."] });
     var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
     var company = new Company { Name = input.Name.Trim(), Settings = new CompanySettings { Currency = input.Currency.Trim().ToUpperInvariant(), TimeZone = input.TimeZone.Trim() } };
     db.Companies.Add(company);
     db.UserCompanies.Add(new UserCompany { UserId = userId, Company = company, Role = "Owner" });
     db.AuditLogs.Add(new AuditLog { UserId = userId, Company = company, Action = "company.created" });
+    foreach (var item in input.Partners ?? [])
+    {
+        var partner = new BusinessPartner { CompanyId = company.Id, Name = item.Name.Trim(), PersonType = item.PersonType, JoinedAt = item.JoinedAt };
+        db.Add(partner);
+        if (item.InitialCapital > 0)
+        {
+            var contribution = new CapitalContribution { CompanyId = company.Id, PartnerId = partner.Id, OperationId = Guid.NewGuid(), Amount = item.InitialCapital, EffectiveDate = item.CapitalEffectiveDate!.Value, Description = "Capital inicial integralizado", CreatedBy = userId };
+            db.Add(contribution);
+            db.Add(new ContributionCashEntry { CompanyId = company.Id, ContributionId = contribution.Id, Amount = contribution.Amount, EffectiveDate = contribution.EffectiveDate, CreatedBy = userId });
+        }
+    }
     await db.SaveChangesAsync();
     return Results.Created($"/api/companies/{company.Id}", new { company.Id, company.Name });
 });
@@ -150,13 +165,16 @@ app.MapAlertEndpoints();
 app.Run();
 
 static bool Valid(Credentials x) => x.Email is not null && x.Email.Length <= 256 && new EmailAddressAttribute().IsValid(x.Email) && x.Password is { Length: >= 12 and <= 128 };
+static bool ValidPhone(string? phone) => !string.IsNullOrWhiteSpace(phone) && phone.Length <= 32 && phone.All(c => char.IsAsciiDigit(c) || " +()-".Contains(c)) && phone.Count(char.IsAsciiDigit) is >= 10 and <= 15;
 static bool ValidCompany(CompanyInput x)
 {
     if (string.IsNullOrWhiteSpace(x.Name) || x.Name.Trim().Length > 160 || x.Currency is null || x.Currency.Trim().Length != 3 || !x.Currency.Trim().All(char.IsAsciiLetter) || string.IsNullOrWhiteSpace(x.TimeZone) || x.TimeZone.Trim().Length > 100) return false;
     try { _ = TimeZoneInfo.FindSystemTimeZoneById(x.TimeZone.Trim()); return true; } catch (TimeZoneNotFoundException) { return false; } catch (InvalidTimeZoneException) { return false; }
 }
 public sealed record Credentials(string Email, string Password);
-public sealed record CompanyInput(string Name, string Currency, string TimeZone);
+public sealed record Registration(string Name, string Email, string Phone, string Password, string ConfirmPassword);
+public sealed record CompanyInput(string Name, string Currency, string TimeZone, List<InitialPartnerInput>? Partners = null);
+public sealed record InitialPartnerInput(string Name, DateOnly JoinedAt, decimal InitialCapital, DateOnly? CapitalEffectiveDate, string PersonType = "Individual");
 public partial class Program;
 
 

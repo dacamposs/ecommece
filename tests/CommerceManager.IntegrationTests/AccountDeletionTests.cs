@@ -14,6 +14,23 @@ namespace CommerceManager.IntegrationTests;
 public class AccountDeletionTests
 {
     [Fact]
+    public async Task RegistrationValidatesConfirmationAndStoresNameAndPhone()
+    {
+        var connection = Environment.GetEnvironmentVariable("COMMERCE_TEST_CONNECTION") ?? throw new InvalidOperationException("Defina COMMERCE_TEST_CONNECTION para banco de testes dedicado.");
+        Environment.SetEnvironmentVariable("ConnectionStrings__CommerceManager", connection);
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Development"));
+        using (var scope = factory.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        var registration = new { Name = "Maria Silva", Email = $"registration-{Guid.NewGuid():N}@example.com", Phone = "11999999999", Password = "Test-Password123!", ConfirmPassword = "Wrong-Password123!" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(client, HttpMethod.Post, "/api/auth/register", registration)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(client, HttpMethod.Post, "/api/auth/register", registration with { ConfirmPassword = registration.Password })).StatusCode);
+        using var check = factory.Services.CreateScope();
+        var user = await check.ServiceProvider.GetRequiredService<AppDbContext>().Users.SingleAsync(x => x.Email == registration.Email);
+        Assert.Equal(registration.Name, user.FullName);
+        Assert.Equal(registration.Phone, user.PhoneNumber);
+    }
+
+    [Fact]
     public void CompanyDeletionOrderCoversEveryCompanyTableAndItsDependencies()
     {
         using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlServer("Server=localhost;Database=Unused;Trusted_Connection=True;TrustServerCertificate=True").Options);
@@ -33,7 +50,7 @@ public class AccountDeletionTests
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Development"));
         using (var scope = factory.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
-        var credentials = new { Email = $"delete-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!" };
+        var credentials = new { Email = $"delete-{Guid.NewGuid():N}@example.com", Password = "Test-Password123!", Name = "Teste", Phone = "11999999999", ConfirmPassword = "Test-Password123!" };
         Assert.Equal(HttpStatusCode.Created, (await Send(client, HttpMethod.Post, "/api/auth/register", credentials)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(client, HttpMethod.Post, "/api/auth/login", credentials)).StatusCode);
         Guid soleId, sharedId; string userId;
